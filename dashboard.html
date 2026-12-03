@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>香港天文台即時天氣 • Neo-Brutalism Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'sans-serif'],
+            mono: ['"Space Grotesk"', 'monospace'],
+          },
+          colors: {
+            cream: '#F8F7F2',
+            brutalYellow: '#FFE600',
+            brutalCyan: '#00E5FF',
+            brutalRed: '#FF4D4D',
+            brutalGreen: '#39FF14',
+            brutalPurple: '#C084FC',
+          },
+          boxShadow: {
+            brutal: '4px 4px 0px 0px #000000',
+            'brutal-lg': '6px 6px 0px 0px #000000',
+            'brutal-sm': '2px 2px 0px 0px #000000',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background-color: #F8F7F2;
+      color: #000000;
+      font-family: 'Noto Sans TC', sans-serif;
+      overflow-x: hidden;
+    }
+    .brutal-card {
+      border: 3px solid #000000;
+      box-shadow: 4px 4px 0px 0px #000000;
+      border-radius: 14px;
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+    .brutal-btn {
+      border: 3px solid #000000;
+      box-shadow: 3px 3px 0px 0px #000000;
+      border-radius: 12px;
+      font-weight: 900;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+      cursor: pointer;
+    }
+    .brutal-btn:active {
+      transform: translate(3px, 3px);
+      box-shadow: 0px 0px 0px 0px #000000;
+    }
+    .brutal-input {
+      border: 3px solid #000000;
+      box-shadow: 3px 3px 0px 0px #000000;
+      border-radius: 12px;
+      outline: none;
+    }
+    .brutal-input:focus {
+      background-color: #FFFDF0;
+    }
+    /* Custom scrollbar for horizontal 9-day or chips */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes pulse-border {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.015); }
+    }
+    .alert-pulse {
+      animation: pulse-border 2s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-24 selection:bg-brutalYellow selection:text-black">
+
+  <!-- Top Sticky Mobile Header -->
+  <header class="sticky top-0 z-30 bg-brutalYellow border-b-[3px] border-black px-4 py-3">
+    <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 bg-black text-brutalYellow rounded-xl flex items-center justify-center font-black text-xl border-2 border-black shadow-brutal-sm">
+          HKO
+        </div>
+        <div>
+          <h1 class="text-lg font-black leading-tight tracking-tight">香港天文台天氣</h1>
+          <p id="last-updated-text" class="text-[11px] font-bold text-black/80">載入最新數據中...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Manual Refresh Button -->
+        <button id="btn-refresh" onclick="fetchAllWeatherData(true)" aria-label="重新整理"
+          class="brutal-btn bg-white px-3 py-2 text-sm flex items-center gap-1 active:bg-brutalCyan">
+          <svg id="refresh-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span class="hidden sm:inline">更新</span>
+        </button>
+
+        <!-- Web Push Settings Button -->
+        <button onclick="openPushModal()"
+          class="brutal-btn bg-brutalCyan px-3 py-2 text-sm flex items-center gap-1.5 relative">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+          </svg>
+          <span>推送</span>
+          <span id="push-status-dot" class="w-2.5 h-2.5 rounded-full bg-brutalRed border-2 border-black"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast / Inline Message Banner -->
+  <div id="toast-banner" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md hidden">
+    <div class="brutal-card bg-black text-white px-4 py-3 flex items-center justify-between gap-3">
+      <p id="toast-message" class="text-sm font-bold"></p>
+      <button onclick="hideToast()" class="text-brutalYellow font-black text-xs px-2 py-1 border border-brutalYellow rounded">關閉</button>
+    </div>
+  </div>
+
+  <!-- Main Content Container (Mobile-First Single Column) -->
+  <main class="max-w-lg mx-auto px-4 pt-4 space-y-5">
+
+    <!-- Error State Banner -->
+    <section id="error-box" class="hidden brutal-card bg-brutalRed text-white p-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="font-black text-base">⚠️ 暫時未能連接天文台伺服器</h2>
+          <p id="error-detail" class="text-xs font-bold mt-1 text-white/90">請檢查網絡連線，或按右邊按鈕重試。</p>
+        </div>
+        <button onclick="fetchAllWeatherData(true)" class="brutal-btn bg-brutalYellow text-black px-3 py-1.5 text-xs shrink-0">
+          立即重試
+        </button>
+      </div>
+    </section>
+
+    <!-- 1. WEATHER WARNINGS SECTION (天氣警報) -->
+    <section id="warnings-section" aria-label="天氣警報">
+      <!-- Populated dynamically -->
+      <div class="brutal-card bg-white p-4 animate-pulse">
+        <div class="h-5 bg-black/10 rounded w-1/2"></div>
+      </div>
+    </section>
+
+    <!-- 2. CURRENT WEATHER HERO CARD (本港現時天氣) -->
+    <section id="current-weather-section" class="brutal-card bg-white p-4 relative overflow-hidden">
+      <div class="flex items-center justify-between mb-3">
+        <span class="inline-block bg-black text-white text-xs font-black px-2.5 py-1 rounded-lg">
+          📍 香港天文台總部
+        </span>
+        <span id="weather-icon-badge" class="text-xs font-black bg-brutalYellow px-2.5 py-1 rounded-lg border-2 border-black">
+          即時實況
+        </span>
+      </div>
+
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div id="hko-icon-box" class="w-16 h-16 bg-brutalCyan border-[3px] border-black rounded-2xl shadow-brutal-sm flex items-center justify-center text-3xl shrink-0">
+            🌤️
+          </div>
+          <div>
+            <div class="flex items-baseline gap-1">
+              <span id="main-temp" class="font-mono text-5xl font-black tracking-tighter">--</span>
+              <span class="text-2xl font-black">°C</span>
+            </div>
+            <p id="main-weather-desc" class="text-sm font-black text-black/80 mt-0.5">讀取天氣狀況...</p>
+          </div>
+        </div>
+
+        <!-- Humidity & UV Pills -->
+        <div class="space-y-2 text-right shrink-0">
+          <div class="bg-cream border-2 border-black rounded-xl px-3 py-1.5 shadow-brutal-sm">
+            <div class="text-[10px] font-black text-black/60">相對濕度</div>
+            <div class="font-mono text-base font-black"><span id="main-humidity">--</span>%</div>
+          </div>
+          <div id="uv-box" class="bg-brutalYellow border-2 border-black rounded-xl px-3 py-1.5 shadow-brutal-sm">
+            <div class="text-[10px] font-black text-black/70">紫外線指數</div>
+            <div class="text-xs font-black" id="main-uv">--</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Notification Status Strip -->
+      <div class="mt-4 pt-3 border-t-2 border-dashed border-black/30 flex items-center justify-between text-xs font-bold">
+        <div class="flex items-center gap-1.5">
+          <span>🔔 每小時推送：</span>
+          <span id="inline-hourly-status" class="px-2 py-0.5 rounded bg-black/10 font-black">未開啟</span>
+        </div>
+        <button onclick="openPushModal()" class="underline font-black text-black hover:text-blue-700">
+          設定定時通知 →
+        </button>
+      </div>
+    </section>
+
+    <!-- 3. REGIONAL TEMPERATURES (分區氣溫) -->
+    <section id="regional-section" class="brutal-card bg-white p-4">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-lg font-black flex items-center gap-1.5">
+            <span>🌡️ 分區氣溫</span>
+            <span id="region-count-badge" class="text-xs bg-brutalCyan border-2 border-black px-2 py-0.5 rounded-full font-mono">0</span>
+          </h2>
+          <p class="text-[11px] font-bold text-black/60">點選地區可設為推送通知焦點地區</p>
+        </div>
+        <button id="toggle-regions-btn" onclick="toggleAllRegions()" class="brutal-btn bg-brutalYellow px-2.5 py-1 text-xs">
+          展開全部
+        </button>
+      </div>
+
+      <!-- Search Filter Input -->
+      <div class="relative mb-3">
+        <input id="region-search" type="text" oninput="renderRegionalTemps()" placeholder="搜尋地區（例：青衣、沙田、尖沙咀、將軍澳...）"
+          class="brutal-input w-full bg-cream px-3.5 py-2.5 text-sm font-bold pr-9" />
+        <button id="clear-search-btn" onclick="clearRegionSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-xs font-black bg-black text-white w-5 h-5 rounded-full">
+          ✕
+        </button>
+      </div>
+
+      <!-- Regional Temperature Grid -->
+      <div id="regional-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- 4. GENERAL SITUATION & LOCAL FORECAST (天氣概況及本港預測) -->
+    <section id="forecast-situation-section" class="brutal-card bg-brutalYellow p-4">
+      <div class="flex items-center justify-between mb-2.5">
+        <h2 class="text-lg font-black">🧭 天氣概況與預測</h2>
+        <span id="flw-update-time" class="text-[11px] font-black bg-white border-2 border-black px-2 py-0.5 rounded-lg">
+          天文台預報
+        </span>
+      </div>
+
+      <div class="space-y-3">
+        <div class="bg-white border-2 border-black rounded-xl p-3 shadow-brutal-sm">
+          <div class="text-xs font-black text-black/60 mb-1">【天氣概況】</div>
+          <p id="general-situation-text" class="text-sm font-bold leading-relaxed">載入中...</p>
+        </div>
+
+        <div class="bg-white border-2 border-black rounded-xl p-3 shadow-brutal-sm">
+          <div class="text-xs font-black text-black/60 mb-1">【本港地區天氣預測】</div>
+          <p id="forecast-desc-text" class="text-sm font-bold leading-relaxed">載入中...</p>
+        </div>
+
+        <div class="bg-cream border-2 border-black rounded-xl p-3">
+          <div class="text-xs font-black text-black/60 mb-1">【展望】</div>
+          <p id="outlook-text" class="text-sm font-bold leading-relaxed">載入中...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. 9-DAY WEATHER FORECAST (九天天氣預報) -->
+    <section id="nine-day-section" class="brutal-card bg-white p-4">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h2 class="text-lg font-black">📅 九天天氣預報</h2>
+          <p id="fnd-general-summary" class="text-[11px] font-bold text-black/65 line-clamp-2 mt-0.5">未來九日天氣趨勢</p>
+        </div>
+      </div>
+
+      <div id="nine-day-list" class="space-y-2.5">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- Data Source Footer -->
+    <footer class="text-center text-xs font-bold text-black/60 py-4 space-y-1">
+      <p>數據來源：香港天文台開放數據 API (data.weather.gov.hk)</p>
+      <p>專為手機瀏覽及即時天氣推送而設</p>
+    </footer>
+  </main>
+
+  <!-- Bottom Floating Quick Action Bar (Mobile Ergonomics) -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white border-t-[3px] border-black px-3 py-2">
+    <div class="max-w-lg mx-auto grid grid-cols-4 gap-2 text-center">
+      <a href="#warnings-section" class="py-1.5 rounded-lg font-black text-xs bg-cream border-2 border-black active:bg-brutalYellow">
+        🚨 警報
+      </a>
+      <a href="#regional-section" class="py-1.5 rounded-lg font-black text-xs bg-cream border-2 border-black active:bg-brutalYellow">
+        🌡️ 分區
+      </a>
+      <a href="#forecast-situation-section" class="py-1.5 rounded-lg font-black text-xs bg-cream border-2 border-black active:bg-brutalYellow">
+        🧭 概況
+      </a>
+      <a href="#nine-day-section" class="py-1.5 rounded-lg font-black text-xs bg-cream border-2 border-black active:bg-brutalYellow">
+        📅 九天
+      </a>
+    </div>
+  </nav>
+
+  <!-- WEB PUSH & NOTIFICATION MODAL -->
+  <div id="push-modal" class="fixed inset-0 z-50 bg-black/70 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-cream border-t-[3px] sm:border-[3px] border-black rounded-t-2xl sm:rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-brutal-lg">
+      <!-- Modal Header -->
+      <div class="sticky top-0 z-10 bg-brutalCyan border-b-[3px] border-black px-4 py-3.5 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🔔</span>
+          <h3 class="font-black text-lg">Web Push 推送通知設定</h3>
+        </div>
+        <button onclick="closePushModal()" class="brutal-btn bg-white px-3 py-1 text-xs">
+          關閉 ✕
+        </button>
+      </div>
+
+      <div class="p-4 space-y-4">
+        <!-- Permission Status Box -->
+        <div class="brutal-card bg-white p-3.5">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-black text-black/60">瀏覽器通知權限狀態</div>
+              <div id="permission-badge" class="text-base font-black mt-0.5">檢查中...</div>
+            </div>
+            <button id="btn-request-perm" onclick="requestNotificationPermission()"
+              class="brutal-btn bg-brutalYellow px-3.5 py-2 text-xs shrink-0">
+              授權開啟通知
+            </button>
+          </div>
+          <p id="sw-env-note" class="text-[11px] font-bold text-black/70 mt-2 bg-cream p-2 rounded-lg border border-black/20">
+            提示：iPhone / iPad 用戶須先按 Safari「分享 → 加入主畫面」先可使用系統推送通知。
+          </p>
+        </div>
+
+        <!-- Toggle Settings -->
+        <div class="brutal-card bg-white p-3.5 space-y-3">
+          <h4 class="font-black text-sm border-b-2 border-black pb-1.5">自動化推送規則</h4>
+
+          <!-- Hourly Summary Toggle -->
+          <label class="flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <div class="font-black text-sm">⏰ 每小時定時天氣簡報</div>
+              <div class="text-xs font-bold text-black/65">每隔 1 小時自動推送最新氣溫、濕度及天氣概況</div>
+            </div>
+            <input id="toggle-hourly" type="checkbox" onchange="savePushSettings()"
+              class="w-6 h-6 accent-black border-2 border-black rounded cursor-pointer shrink-0" />
+          </label>
+
+          <!-- Warning Alert Toggle -->
+          <label class="flex items-center justify-between gap-3 cursor-pointer pt-2 border-t border-black/15">
+            <div>
+              <div class="font-black text-sm">🚨 即時天氣警報推送</div>
+              <div class="text-xs font-bold text-black/65">偵測到天文台發出新警告（如黑雨、八號波、酷熱）即刻通知</div>
+            </div>
+            <input id="toggle-warning" type="checkbox" onchange="savePushSettings()"
+              class="w-6 h-6 accent-black border-2 border-black rounded cursor-pointer shrink-0" />
+          </label>
+
+          <!-- Favorite District Selector -->
+          <div class="pt-2 border-t border-black/15">
+            <label for="fav-district-select" class="block font-black text-xs mb-1">📍 通知顯示指定分區氣溫：</label>
+            <select id="fav-district-select" onchange="savePushSettings()"
+              class="brutal-input w-full bg-cream px-3 py-2 text-sm font-bold">
+              <option value="香港天文台">香港天文台（預設）</option>
+            </select>
+          </div>
+
+          <!-- Next Scheduled Countdown -->
+          <div id="next-push-box" class="bg-brutalYellow/50 border-2 border-black rounded-xl p-2.5 text-xs font-bold flex items-center justify-between">
+            <span>下次每小時自動推送：</span>
+            <span id="next-push-countdown" class="font-mono font-black">未啟用</span>
+          </div>
+        </div>
+
+        <!-- Immediate Test Notification Button -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button onclick="sendWeatherNotification('hourly')"
+            class="brutal-btn bg-brutalGreen text-black py-3 px-4 text-sm flex items-center justify-center gap-2">
+            <span>📲 立即測試天氣推送</span>
+          </button>
+          <button onclick="sendWeatherNotification('warning_test')"
+            class="brutal-btn bg-brutalRed text-white py-3 px-4 text-sm flex items-center justify-center gap-2">
+            <span>🚨 模擬天氣警報推送</span>
+          </button>
+        </div>
+
+        <!-- Collapsible True Background Web Push Blueprint (sw.js + Node.js) -->
+        <div class="brutal-card bg-white overflow-hidden">
+          <button onclick="toggleBlueprint()"
+            class="w-full px-3.5 py-3 bg-black text-white font-black text-xs flex items-center justify-between text-left">
+            <span>🛠️ 部署「閂咗網頁都收到」真正背景 Web Push 程式碼 (sw.js + Node.js)</span>
+            <span id="blueprint-arrow">▼</span>
+          </button>
+
+          <div id="blueprint-content" class="hidden p-3.5 space-y-3 text-xs">
+            <p class="font-bold text-black/80 leading-relaxed">
+              單一 HTML 檔案喺網頁開啟或背景分頁時可直接執行每小時檢查並發送系統通知；如果你將網站放上 <strong>HTTPS 伺服器</strong> 並希望連瀏覽器完全關閉都收到推送，請將以下兩個檔案放到你嘅伺服器：
+            </p>
+
+            <!-- sw.js code -->
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="font-black">1. Service Worker (`sw.js`)</span>
+                <button onclick="copyCodeBlock('code-sw')" class="bg-brutalYellow border-2 border-black px-2 py-0.5 rounded font-black text-[11px]">
+                  複製 sw.js
+                </button>
+              </div>
+              <pre id="code-sw" class="bg-black text-brutalGreen p-2.5 rounded-xl overflow-x-auto font-mono text-[11px] leading-relaxed">self.addEventListener('push', (event) => {
+  const data = event.data ? event.data.json() : {
+    title: '香港天文台天氣簡報',
+    body: '請開啟應用程式查看最新天氣資訊'
+  };
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: 'https://www.hko.gov.hk/images/HKOWxIconOutline/pic50.png',
+      badge: 'https://www.hko.gov.hk/images/HKOWxIconOutline/pic50.png',
+      tag: data.tag || 'hko-weather-push',
+      renotify: true
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(clients.openWindow('/'));
+});</pre>
+            </div>
+
+            <!-- Node.js cron script -->
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="font-black">2. 後端每小時定時 + 警報監測 (`server.js`)</span>
+                <button onclick="copyCodeBlock('code-node')" class="bg-brutalCyan border-2 border-black px-2 py-0.5 rounded font-black text-[11px]">
+                  複製 server.js
+                </button>
+              </div>
+              <pre id="code-node" class="bg-black text-brutalCyan p-2.5 rounded-xl overflow-x-auto font-mono text-[11px] leading-relaxed">// npm install web-push node-cron
+const webpush = require('web-push');
+const cron = require('node-cron');
+
+webpush.setVapidDetails(
+  'mailto:admin@example.com',
+  process.env.VAPID_PUBLIC_KEY,
+  process.env.VAPID_PRIVATE_KEY
+);
+
+let subscriptions = []; // 實際部署請存入資料庫
+let lastWarningKeys = '';
+
+// 每小時整點發送氣溫及天氣簡報
+cron.schedule('0 * * * *', async () => {
+  const res = await fetch('https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=rhrread&lang=tc');
+  const data = await res.json();
+  const temp = data.temperature?.data?.[0]?.value ?? '--';
+  const hum = data.humidity?.data?.[0]?.value ?? '--';
+  const payload = JSON.stringify({
+    title: `🌡️ 香港現時 ${temp}°C | 濕度 ${hum}%`,
+    body: '每小時天氣簡報：點擊查看各區氣溫及九天預報。',
+    tag: 'hko-hourly'
+  });
+  subscriptions.forEach(sub => webpush.sendNotification(sub, payload).catch(() => {}));
+});
+
+// 每 5 分鐘檢查天文台有冇新天氣警報
+cron.schedule('*/5 * * * *', async () => {
+  const res = await fetch('https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=warnsum&lang=tc');
+  const warns = await res.json();
+  const keys = Object.keys(warns).sort().join(',');
+  if (keys && keys !== lastWarningKeys) {
+    lastWarningKeys = keys;
+    const names = Object.values(warns).map(w => w.name).join('、');
+    const payload = JSON.stringify({
+      title: '🚨 香港天文台發出新天氣警告！',
+      body: `現正生效：${names}`,
+      tag: 'hko-warning'
+    });
+    subscriptions.forEach(sub => webpush.sendNotification(sub, payload).catch(() => {}));
+  }
+});</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. STATE & CONSTANTS
+    // ==========================================
+    const API_BASE = 'https://data.weather.gov.hk/weatherAPI/opendata/weather.php';
+
+    const state = {
+      rhrread: null,
+      flw: null,
+      fnd: null,
+      warnsum: null,
+      warningInfo: null,
+      showAllRegions: false,
+      expandedWarnings: {},
+      lastNotifiedWarningSignature: localStorage.getItem('hko_last_warn_sig') || '',
+      settings: {
+        hourlyEnabled: localStorage.getItem('hko_hourly_enabled') === 'true',
+        warningEnabled: localStorage.getItem('hko_warning_enabled') !== 'false', // default true
+        favDistrict: localStorage.getItem('hko_fav_district') || '香港天文台',
+        nextHourlyTimestamp: Number(localStorage.getItem('hko_next_hourly_ts')) || 0,
+      }
+    };
+
+    // Map HKO Weather Icon Numbers to expressive Emojis + Labels
+    const HKO_ICON_MAP = {
+      50: { emoji: '☀️', label: '陽光充沛' },
+      51: { emoji: '🌤️', label: '間有陽光' },
+      52: { emoji: '⛅', label: '短暫陽光' },
+      53: { emoji: '🌦️', label: '間有陽光及驟雨' },
+      54: { emoji: '🌦️', label: '短暫陽光及驟雨' },
+      60: { emoji: '☁️', label: '多雲' },
+      61: { emoji: '☁️', label: '密雲' },
+      62: { emoji: '🌧️', label: '微雨' },
+      63: { emoji: '🌧️', label: '雨' },
+      64: { emoji: '⛈️', label: '大雨' },
+      65: { emoji: '⛈️', label: '雷暴' },
+      70: { emoji: '🌙', label: '天色良好' },
+      71: { emoji: '🌙', label: '天色良好' },
+      72: { emoji: '🌙', label: '天色良好' },
+      73: { emoji: '🌙', label: '天色良好' },
+      74: { emoji: '🌙', label: '天色良好' },
+      75: { emoji: '🌙', label: '天色良好' },
+      76: { emoji: '☁️', label: '大致多雲' },
+      77: { emoji: '🌙', label: '天色大致良好' },
+      80: { emoji: '💨', label: '大風' },
+      81: { emoji: '🏜️', label: '乾燥' },
+      82: { emoji: '💧', label: '潮濕' },
+      83: { emoji: '🌫️', label: '霧' },
+      84: { emoji: '🌫️', label: '薄霧' },
+      85: { emoji: '🌫️', label: '煙霞' },
+      90: { emoji: '🥵', label: '熱' },
+      91: { emoji: '🌡️', label: '暖' },
+      92: { emoji: '🍂', label: '涼' },
+      93: { emoji: '🥶', label: '冷' },
+    };
+
+    function getWeatherIconInfo(iconCode) {
+      return HKO_ICON_MAP[Number(iconCode)] || { emoji: '🌤️', label: '天氣報告' };
+    }
+
+    // ==========================================
+    // 2. DATA FETCHING (HKO OPEN DATA API)
+    // ==========================================
+    async function fetchEndpoint(dataType) {
+      const url = `${API_BASE}?dataType=${dataType}&lang=tc`;
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} (${dataType})`);
+      }
+      return response.json();
+    }
+
+    async function fetchAllWeatherData(isManual = false) {
+      const refreshIcon = document.getElementById('refresh-icon');
+      const errorBox = document.getElementById('error-box');
+      if (refreshIcon) refreshIcon.classList.add('animate-spin');
+
+      try {
+        const [rhrread, flw, fnd, warnsum, warningInfo] = await Promise.all([
+          fetchEndpoint('rhrread'),
+          fetchEndpoint('flw'),
+          fetchEndpoint('fnd'),
+          fetchEndpoint('warnsum'),
+          fetchEndpoint('warningInfo').catch(() => ({}))
+        ]);
+
+        state.rhrread = rhrread;
+        state.flw = flw;
+        state.fnd = fnd;
+        state.warnsum = warnsum || {};
+        state.warningInfo = warningInfo || {};
+
+        errorBox.classList.add('hidden');
+        renderAll();
+        checkWarningPushTrigger();
+
+        if (isManual) {
+          showToast('✅ 已更新香港天文台最新天氣數據');
+        }
+      } catch (err) {
+        console.error('HKO API Fetch Error:', err);
+        document.getElementById('error-detail').textContent = `錯誤詳情：${err.message}`;
+        errorBox.classList.remove('hidden');
+      } finally {
+        if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+      }
+    }
+
+    // ==========================================
+    // 3. RENDERING FUNCTIONS
+    // ==========================================
+    function renderAll() {
+      renderCurrentWeather();
+      renderWarnings();
+      populateDistrictDropdown();
+      renderRegionalTemps();
+      renderGeneralSituation();
+      renderNineDayForecast();
+      updatePushUIStatus();
+    }
+
+    function formatIsoTime(isoStr) {
+      if (!isoStr) return '';
+      try {
+        const d = new Date(isoStr);
+        return d.toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit', hour12: false });
+      } catch {
+        return '';
+      }
+    }
+
+    function renderCurrentWeather() {
+      const data = state.rhrread;
+      if (!data) return;
+
+      // Update timestamp
+      const timeStr = formatIsoTime(data.updateTime);
+      document.getElementById('last-updated-text').textContent = timeStr ? `更新時間：${timeStr}` : '已更新最新實況';
+
+      // HKO Headquarters temperature (or first entry)
+      const temps = data.temperature?.data || [];
+      const hkoTempObj = temps.find(t => t.place === '香港天文台') || temps[0];
+      document.getElementById('main-temp').textContent = hkoTempObj ? hkoTempObj.value : '--';
+
+      // Humidity
+      const humObj = data.humidity?.data?.[0];
+      document.getElementById('main-humidity').textContent = humObj ? humObj.value : '--';
+
+      // Weather Icon
+      const iconCode = Array.isArray(data.icon) ? data.icon[0] : data.icon;
+      const iconInfo = getWeatherIconInfo(iconCode);
+      document.getElementById('hko-icon-box').textContent = iconInfo.emoji;
+      document.getElementById('main-weather-desc').textContent = iconInfo.label;
+
+      // UV Index
+      const uvData = data.uvindex?.data?.[0];
+      const uvEl = document.getElementById('main-uv');
+      if (uvData) {
+        uvEl.textContent = `${uvData.value} (${uvData.desc})`;
+      } else {
+        uvEl.textContent = '無強紫外線';
+      }
+    }
+
+    function renderWarnings() {
+      const container = document.getElementById('warnings-section');
+      const warnsum = state.warnsum || {};
+      const activeKeys = Object.keys(warnsum).filter(k => warnsum[k] && warnsum[k].actionCode !== 'CANCEL');
+
+      if (activeKeys.length === 0) {
+        container.innerHTML = `
+          <div class="brutal-card bg-white px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <span class="w-3 h-3 rounded-full bg-brutalGreen border-2 border-black inline-block"></span>
+              <span class="font-black text-sm">現時並無生效天氣警告</span>
+            </div>
+            <span class="text-[11px] font-black bg-cream border-2 border-black px-2 py-0.5 rounded-lg">正常</span>
+          </div>
+        `;
+        return;
+      }
+
+      // Build detail lookup from warningInfo
+      const detailsList = state.warningInfo?.details || [];
+
+      const cardsHtml = activeKeys.map(key => {
+        const w = warnsum[key];
+        const issueTime = formatIsoTime(w.issueTime);
+        const detailObj = detailsList.find(d => d.warningStatementCode === key || d.subtype === w.code);
+        const contentsText = detailObj?.contents ? detailObj.contents.join('\n') : '天文台現正發出此天氣警告，請留意最新天氣變化並採取適當防禦措施。';
+        const isExpanded = !!state.expandedWarnings[key];
+
+        return `
+          <div class="brutal-card bg-brutalRed text-white p-4 alert-pulse">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="inline-flex items-center gap-1.5 bg-black text-brutalYellow text-[11px] font-black px-2.5 py-0.5 rounded-md mb-1.5">
+                  <span>🚨 現正生效天氣警告</span>
+                  ${issueTime ? `<span>• ${issueTime} 發出</span>` : ''}
+                </div>
+                <h3 class="text-xl font-black tracking-tight leading-snug">${w.name}${w.type ? ` (${w.type})` : ''}</h3>
+              </div>
+              <button onclick="toggleWarningDetail('${key}')"
+                class="brutal-btn bg-brutalYellow text-black px-2.5 py-1 text-xs shrink-0">
+                ${isExpanded ? '收起 ▲' : '詳情 ▼'}
+              </button>
+            </div>
+            ${isExpanded ? `
+              <div class="mt-3 pt-2.5 border-t-2 border-black/30 text-xs font-bold leading-relaxed whitespace-pre-line bg-black/15 p-2.5 rounded-xl">
+                ${contentsText}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `<div class="space-y-3">${cardsHtml}</div>`;
+    }
+
+    function toggleWarningDetail(key) {
+      state.expandedWarnings[key] = !state.expandedWarnings[key];
+      renderWarnings();
+    }
+
+    function populateDistrictDropdown() {
+      const temps = state.rhrread?.temperature?.data || [];
+      const select = document.getElementById('fav-district-select');
+      if (!select || temps.length === 0) return;
+
+      const currentVal = state.settings.favDistrict;
+      select.innerHTML = temps.map(item =>
+        `<option value="${item.place}" ${item.place === currentVal ? 'selected' : ''}>${item.place} (${item.value}°C)</option>`
+      ).join('');
+    }
+
+    function renderRegionalTemps() {
+      const temps = state.rhrread?.temperature?.data || [];
+      const grid = document.getElementById('regional-grid');
+      const countBadge = document.getElementById('region-count-badge');
+      const searchInput = document.getElementById('region-search');
+      const clearBtn = document.getElementById('clear-search-btn');
+      const toggleBtn = document.getElementById('toggle-regions-btn');
+
+      const query = (searchInput?.value || '').trim();
+      if (clearBtn) {
+        clearBtn.classList.toggle('hidden', query.length === 0);
+      }
+
+      countBadge.textContent = temps.length;
+
+      let filtered = temps;
+      if (query) {
+        filtered = temps.filter(t => t.place.includes(query));
+      } else if (!state.showAllRegions) {
+        // Show top 9 popular stations first on mobile so page stays compact
+        const priority = ['香港天文台', '九龍城', '尖沙咀', '青衣', '荃灣可觀', '沙田', '將軍澳', '赤鱲角', '屯門', '元朗公園', '大埔', '黃大仙'];
+        const sorted = [...temps].sort((a, b) => {
+          const idxA = priority.indexOf(a.place);
+          const idxB = priority.indexOf(b.place);
+          if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+          if (idxA !== -1) return -1;
+          if (idxB !== -1) return 1;
+          return 0;
+        });
+        filtered = sorted.slice(0, 9);
+      }
+
+      if (toggleBtn) {
+        toggleBtn.classList.toggle('hidden', query.length > 0);
+        toggleBtn.textContent = state.showAllRegions ? '收起部分' : `展開全部 (${temps.length})`;
+      }
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center py-4 text-xs font-bold text-black/60">搵唔到「${query}」嘅分區氣溫數據</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(item => {
+        const isFav = item.place === state.settings.favDistrict;
+        const tempVal = Number(item.value);
+        let tempBg = 'bg-cream';
+        if (tempVal >= 33) tempBg = 'bg-brutalRed text-white';
+        else if (tempVal >= 28) tempBg = 'bg-brutalYellow';
+        else if (tempVal <= 12) tempBg = 'bg-brutalCyan';
+
+        return `
+          <button onclick="selectFavDistrict('${item.place}')"
+            class="text-left border-2 border-black rounded-xl p-2.5 shadow-brutal-sm transition active:translate-x-0.5 active:translate-y-0.5 ${isFav ? 'bg-brutalCyan ring-2 ring-black' : tempBg}">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-black truncate">${item.place}</span>
+              ${isFav ? '<span class="text-[10px] font-black bg-black text-white px-1 rounded">焦點</span>' : ''}
+            </div>
+            <div class="font-mono text-xl font-black mt-1">${item.value}°<span class="text-xs">C</span></div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function toggleAllRegions() {
+      state.showAllRegions = !state.showAllRegions;
+      renderRegionalTemps();
+    }
+
+    function clearRegionSearch() {
+      document.getElementById('region-search').value = '';
+      renderRegionalTemps();
+    }
+
+    function selectFavDistrict(place) {
+      state.settings.favDistrict = place;
+      localStorage.setItem('hko_fav_district', place);
+      const select = document.getElementById('fav-district-select');
+      if (select) select.value = place;
+      renderRegionalTemps();
+      showToast(`📍 已將「${place}」設為推送通知焦點地區`);
+    }
+
+    function renderGeneralSituation() {
+      const flw = state.flw;
+      if (!flw) return;
+
+      document.getElementById('general-situation-text').textContent = flw.generalSituation || '暫無資料';
+      document.getElementById('forecast-desc-text').textContent = flw.forecastDesc || '暫無資料';
+      document.getElementById('outlook-text').textContent = flw.outlook || '暫無資料';
+
+      const t = formatIsoTime(flw.updateTime);
+      if (t) {
+        document.getElementById('flw-update-time').textContent = `${t} 更新`;
+      }
+    }
+
+    function renderNineDayForecast() {
+      const fnd = state.fnd;
+      if (!fnd || !Array.isArray(fnd.weatherForecast)) return;
+
+      if (fnd.generalSituation) {
+        document.getElementById('fnd-general-summary').textContent = fnd.generalSituation;
+      }
+
+      const listEl = document.getElementById('nine-day-list');
+      listEl.innerHTML = fnd.weatherForecast.map((day, index) => {
+        // Format YYYYMMDD -> MM/DD
+        const rawDate = String(day.forecastDate || '');
+        const formattedDate = rawDate.length === 8 ? `${rawDate.slice(4, 6)}/${rawDate.slice(6, 8)}` : rawDate;
+        const iconInfo = getWeatherIconInfo(day.ForecastIcon);
+        const minT = day.forecastMintemp?.value ?? '--';
+        const maxT = day.forecastMaxtemp?.value ?? '--';
+        const minH = day.forecastMinrh?.value ?? '--';
+        const maxH = day.forecastMaxrh?.value ?? '--';
+        const psr = day.PSR || '';
+
+        let psrBadgeColor = 'bg-cream';
+        if (psr === '高' || psr === '中高') psrBadgeColor = 'bg-brutalCyan';
+        else if (psr === '中') psrBadgeColor = 'bg-brutalYellow';
+
+        return `
+          <div class="border-2 border-black rounded-xl p-3 shadow-brutal-sm ${index === 0 ? 'bg-brutalYellow/35' : 'bg-cream'}">
+            <div class="flex items-center justify-between gap-2">
+              <!-- Date & Week -->
+              <div class="flex items-center gap-2.5 min-w-[105px]">
+                <div class="w-11 h-11 bg-white border-2 border-black rounded-xl flex items-center justify-center text-2xl shrink-0">
+                  ${iconInfo.emoji}
+                </div>
+                <div>
+                  <div class="font-black text-sm">${index === 0 ? '明日' : day.week}</div>
+                  <div class="font-mono text-xs font-bold text-black/65">${formattedDate}</div>
+                </div>
+              </div>
+
+              <!-- Temp & Rain Probability -->
+              <div class="text-right">
+                <div class="font-mono text-base font-black">
+                  <span class="text-blue-700">${minT}°</span>
+                  <span class="text-black/40 mx-0.5">-</span>
+                  <span class="text-red-600">${maxT}°C</span>
+                </div>
+                <div class="flex items-center justify-end gap-1.5 mt-0.5">
+                  <span class="text-[10px] font-bold text-black/70">💧${minH}-${maxH}%</span>
+                  ${psr ? `<span class="text-[10px] font-black border border-black px-1.5 rounded ${psrBadgeColor}">降雨:${psr}</span>` : ''}
+                </div>
+              </div>
+            </div>
+
+            <!-- Weather Description -->
+            <p class="mt-2 pt-2 border-t border-black/15 text-xs font-bold text-black/85 leading-relaxed">
+              ${day.forecastWeather || ''}
+            </p>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==========================================
+    // 4. WEB PUSH & NOTIFICATION SYSTEM
+    // ==========================================
+    let swRegistration = null;
+    let hourlyCheckTimer = null;
+
+    async function initServiceWorker() {
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        try {
+          // Register sw.js if hosted on the server
+          swRegistration = await navigator.serviceWorker.register('./sw.js');
+        } catch (err) {
+          // Expected in standalone single-file preview without external sw.js
+          console.log('Standalone preview mode (no external sw.js found): using direct Notification API fallback.');
+        }
+      }
+      updatePushUIStatus();
+      startHourlySchedulerLoop();
+    }
+
+    function updatePushUIStatus() {
+      const supported = 'Notification' in window;
+      const perm = supported ? Notification.permission : 'unsupported';
+
+      const dot = document.getElementById('push-status-dot');
+      const permBadge = document.getElementById('permission-badge');
+      const reqBtn = document.getElementById('btn-request-perm');
+      const inlineStatus = document.getElementById('inline-hourly-status');
+      const toggleHourly = document.getElementById('toggle-hourly');
+      const toggleWarning = document.getElementById('toggle-warning');
+
+      if (toggleHourly) toggleHourly.checked = state.settings.hourlyEnabled;
+      if (toggleWarning) toggleWarning.checked = state.settings.warningEnabled;
+
+      if (!supported) {
+        if (permBadge) permBadge.textContent = '❌ 此瀏覽器不支援通知 API';
+        if (reqBtn) reqBtn.classList.add('hidden');
+        return;
+      }
+
+      if (perm === 'granted') {
+        permBadge.textContent = '✅ 已授權接收推送通知';
+        permBadge.className = 'text-sm font-black mt-0.5 text-green-700';
+        reqBtn.textContent = '已開啟 ✓';
+        reqBtn.classList.replace('bg-brutalYellow', 'bg-brutalGreen');
+      } else if (perm === 'denied') {
+        permBadge.textContent = '🚫 通知已被瀏覽器封鎖（請於網址列設定解鎖）';
+        permBadge.className = 'text-xs font-black mt-0.5 text-red-600';
+      } else {
+        permBadge.textContent = '⏳ 尚未授權（請按右邊按鈕開啟）';
+        permBadge.className = 'text-sm font-black mt-0.5 text-amber-700';
+      }
+
+      const isActive = perm === 'granted' && state.settings.hourlyEnabled;
+      if (dot) {
+        dot.className = `w-2.5 h-2.5 rounded-full border-2 border-black ${isActive ? 'bg-brutalGreen' : 'bg-brutalRed'}`;
+      }
+      if (inlineStatus) {
+        inlineStatus.textContent = isActive ? '運作中 (每小時)' : '未開啟';
+        inlineStatus.className = `px-2 py-0.5 rounded font-black ${isActive ? 'bg-brutalGreen border border-black' : 'bg-black/10'}`;
+      }
+    }
+
+    async function requestNotificationPermission() {
+      if (!('Notification' in window)) {
+        showToast('⚠️ 你嘅瀏覽器暫不支援系統通知功能');
+        return;
+      }
+      try {
+        const result = await Notification.requestPermission();
+        if (result === 'granted') {
+          state.settings.hourlyEnabled = true;
+          state.settings.warningEnabled = true;
+          scheduleNextHourlyPush();
+          savePushSettings();
+          showToast('🎉 已成功開啟天氣推送通知！');
+          sendWeatherNotification('hourly');
+        } else {
+          showToast('⚠️ 未能取得通知權限，請檢查瀏覽器設定');
+        }
+        updatePushUIStatus();
+      } catch (err) {
+        showToast('⚠️ 請求通知權限時發生錯誤');
+      }
+    }
+
+    function savePushSettings() {
+      const hourlyChecked = document.getElementById('toggle-hourly').checked;
+      const warningChecked = document.getElementById('toggle-warning').checked;
+      const favDistrict = document.getElementById('fav-district-select').value;
+
+      state.settings.hourlyEnabled = hourlyChecked;
+      state.settings.warningEnabled = warningChecked;
+      state.settings.favDistrict = favDistrict;
+
+      localStorage.setItem('hko_hourly_enabled', String(hourlyChecked));
+      localStorage.setItem('hko_warning_enabled', String(warningChecked));
+      localStorage.setItem('hko_fav_district', favDistrict);
+
+      if (hourlyChecked && Notification.permission !== 'granted') {
+        requestNotificationPermission();
+        return;
+      }
+
+      if (hourlyChecked && (!state.settings.nextHourlyTimestamp || state.settings.nextHourlyTimestamp <= Date.now())) {
+        scheduleNextHourlyPush();
+      }
+
+      renderRegionalTemps();
+      updatePushUIStatus();
+    }
+
+    function scheduleNextHourlyPush() {
+      const oneHourMs = 60 * 60 * 1000;
+      state.settings.nextHourlyTimestamp = Date.now() + oneHourMs;
+      localStorage.setItem('hko_next_hourly_ts', String(state.settings.nextHourlyTimestamp));
+    }
+
+    function startHourlySchedulerLoop() {
+      if (hourlyCheckTimer) clearInterval(hourlyCheckTimer);
+
+      hourlyCheckTimer = setInterval(async () => {
+        const countdownEl = document.getElementById('next-push-countdown');
+
+        if (!state.settings.hourlyEnabled || !('Notification' in window) || Notification.permission !== 'granted') {
+          if (countdownEl) countdownEl.textContent = '未啟用';
+          return;
+        }
+
+        if (!state.settings.nextHourlyTimestamp) {
+          scheduleNextHourlyPush();
+        }
+
+        const remainingMs = state.settings.nextHourlyTimestamp - Date.now();
+        if (remainingMs <= 0) {
+          // Refresh latest data first, then send hourly notification
+          await fetchAllWeatherData(false);
+          await sendWeatherNotification('hourly');
+          scheduleNextHourlyPush();
+        } else if (countdownEl) {
+          const mins = Math.floor(remainingMs / 60000);
+          const secs = Math.floor((remainingMs % 60000) / 1000);
+          countdownEl.textContent = `${String(mins).padStart(2, '0')} 分 ${String(secs).padStart(2, '0')} 秒後`;
+        }
+      }, 1000);
+    }
+
+    async function checkWarningPushTrigger() {
+      if (!state.settings.warningEnabled) return;
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+
+      const warnsum = state.warnsum || {};
+      const activeKeys = Object.keys(warnsum).filter(k => warnsum[k] && warnsum[k].actionCode !== 'CANCEL').sort();
+      const signature = activeKeys.join('|');
+
+      if (signature && signature !== state.lastNotifiedWarningSignature) {
+        state.lastNotifiedWarningSignature = signature;
+        localStorage.setItem('hko_last_warn_sig', signature);
+        await sendWeatherNotification('warning_live');
+      } else if (!signature) {
+        state.lastNotifiedWarningSignature = '';
+        localStorage.removeItem('hko_last_warn_sig');
+      }
+    }
+
+    async function sendWeatherNotification(mode = 'hourly') {
+      if (!('Notification' in window)) {
+        showToast('⚠️ 此瀏覽器不支援通知功能');
+        return;
+      }
+
+      if (Notification.permission !== 'granted') {
+        const perm = await Notification.requestPermission();
+        updatePushUIStatus();
+        if (perm !== 'granted') {
+          showToast('⚠️ 請先允許瀏覽器通知權限先可以測試推送');
+          return;
+        }
+      }
+
+      let title = '香港天文台天氣簡報';
+      let body = '點擊查看最新香港天氣資訊';
+      let tag = 'hko-weather';
+
+      if (mode === 'warning_test') {
+        title = '🚨【模擬測試】香港天文台天氣警告';
+        body = '天文台已發出黃色暴雨警告信號 / 雷暴警告，出門請帶備雨具並留意最新天氣消息。';
+        tag = 'hko-warning-test';
+      } else if (mode === 'warning_live') {
+        const warns = Object.values(state.warnsum || {}).filter(w => w.actionCode !== 'CANCEL');
+        const names = warns.map(w => w.name).join('、');
+        title = '🚨 香港天文台發出新天氣警告！';
+        body = `現正生效：${names}。請即採取適當防禦措施。`;
+        tag = 'hko-warning-live';
+      } else {
+        // Hourly Weather Summary
+        const temps = state.rhrread?.temperature?.data || [];
+        const favObj = temps.find(t => t.place === state.settings.favDistrict) || temps[0];
+        const districtName = favObj ? favObj.place : '香港天文台';
+        const tempVal = favObj ? favObj.value : '--';
+        const humVal = state.rhrread?.humidity?.data?.[0]?.value ?? '--';
+        const iconCode = Array.isArray(state.rhrread?.icon) ? state.rhrread.icon[0] : state.rhrread?.icon;
+        const weatherLabel = getWeatherIconInfo(iconCode).label;
+        const forecastShort = (state.flw?.forecastDesc || '').slice(0, 48);
+
+        title = `🌡️ ${districtName} ${tempVal}°C • ${weatherLabel}`;
+        body = `相對濕度 ${humVal}%。${forecastShort ? forecastShort + '...' : '點擊查看詳細九天天氣預報。'}`;
+        tag = 'hko-hourly-summary';
+      }
+
+      const options = {
+        body,
+        tag,
+        renotify: true,
+      };
+
+      try {
+        if (swRegistration && swRegistration.showNotification) {
+          await swRegistration.showNotification(title, options);
+        } else {
+          const notif = new Notification(title, options);
+          notif.onclick = () => {
+            window.focus();
+            notif.close();
+          };
+        }
+        showToast('📲 已發送系統通知！請查看手機或電腦通知中心');
+      } catch (err) {
+        console.error('Notification error:', err);
+        showToast(`⚠️ 發送通知失敗：${err.message}`);
+      }
+    }
+
+    // ==========================================
+    // 5. UI HELPERS (MODAL, TOAST, CLIPBOARD)
+    // ==========================================
+    function openPushModal() {
+      const modal = document.getElementById('push-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      updatePushUIStatus();
+    }
+
+    function closePushModal() {
+      const modal = document.getElementById('push-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function toggleBlueprint() {
+      const content = document.getElementById('blueprint-content');
+      const arrow = document.getElementById('blueprint-arrow');
+      const isHidden = content.classList.contains('hidden');
+      content.classList.toggle('hidden');
+      arrow.textContent = isHidden ? '▲' : '▼';
+    }
+
+    function copyCodeBlock(elementId) {
+      const pre = document.getElementById(elementId);
+      if (!pre) return;
+      const text = pre.innerText;
+
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('📋 程式碼已複製到剪貼簿！');
+      } catch {
+        showToast('⚠️ 複製失敗，請手動選取複製');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const banner = document.getElementById('toast-banner');
+      const textEl = document.getElementById('toast-message');
+      textEl.textContent = msg;
+      banner.classList.remove('hidden');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(hideToast, 3600);
+    }
+
+    function hideToast() {
+      document.getElementById('toast-banner').classList.add('hidden');
+    }
+
+    // ==========================================
+    // 6. INITIALIZATION
+    // ==========================================
+    window.addEventListener('DOMContentLoaded', () => {
+      initServiceWorker();
+      fetchAllWeatherData(false);
+
+      // Auto-refresh weather data every 5 minutes while page is active
+      setInterval(() => {
+        fetchAllWeatherData(false);
+      }, 5 * 60 * 1000);
+    });
+  </script>
+</body>
+</html>
